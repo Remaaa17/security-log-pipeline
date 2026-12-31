@@ -1,0 +1,6 @@
+<nav search_view="search">
+  <view name="live" default="true"/>
+  <view name="investigation"/>
+  <view name="search"/>
+  <view name="alerts"/>
+</nav>

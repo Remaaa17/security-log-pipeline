@@ -1,0 +1,52 @@
+<form version="1.1" theme="light">
+  <label>Live monitoring</label>
+  <description>Simulated live data: web logs through Kafka and staff logins from the database.</description>
+  <fieldset submitButton="false">
+    <input type="time" token="period"><label>Period</label><default><earliest>-30m</earliest><latest>now</latest></default></input>
+  </fieldset>
+  <row>
+    <panel>
+      <title>Suspicious addresses (last 5 minutes, same rules as the alerts)</title>
+      <table>
+        <search><query>index=security_logs dataset=live (category=web OR category=login) | eval failed=if((category="web" AND url="/login" AND status="401") OR (category="login" AND action="failure"), 1, 0) | eval missing=if(category="web" AND status="404", url, null()) | stats sum(failed) as failed_logins dc(missing) as missing_pages values(origin) as seen_in by src_ip | where failed_logins&gt;=5 OR missing_pages&gt;=20 | eval reason=if(failed_logins&gt;=5, "Password guessing", "Website scanning")</query><earliest>-5m</earliest><latest>now</latest><refresh>30s</refresh></search>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Events per minute by source (file, Kafka, database)</title>
+      <chart>
+        <search><query>index=security_logs category!=rejected | timechart span=1m count by origin</query><earliest>$period.earliest$</earliest><latest>$period.latest$</latest><refresh>30s</refresh></search>
+        <option name="charting.chart">line</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Failed logins (website and staff portal together)</title>
+      <chart>
+        <search><query>index=security_logs dataset=live ((category=web url="/login" status=401) OR (category=login action=failure)) | timechart span=1m count by origin</query><earliest>$period.earliest$</earliest><latest>$period.latest$</latest><refresh>30s</refresh></search>
+        <option name="charting.chart">column</option>
+        <option name="charting.chart.stackMode">stacked</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Attacks on important computers</title>
+      <table>
+        <search><query>index=security_logs dataset=live asset_importance=high ((category=web url="/login" status=401) OR (category=web status=404) OR (category=login action=failure)) | stats count as suspicious_events dc(src_ip) as addresses by asset_name | sort - suspicious_events</query><earliest>$period.earliest$</earliest><latest>$period.latest$</latest><refresh>30s</refresh></search>
+      </table>
+    </panel>
+    <panel>
+      <title>Errors (website status 500 and above)</title>
+      <single>
+        <search><query>index=security_logs dataset=live category=web | where tonumber(status)&gt;=500 | stats count</query><earliest>$period.earliest$</earliest><latest>$period.latest$</latest><refresh>30s</refresh></search>
+      </single>
+    </panel>
+    <panel>
+      <title>Rejected records (batches, with the reason)</title>
+      <table>
+        <search><query>index=security_logs category=rejected | stats count latest(_time) as last by origin, message | convert ctime(last)</query><earliest>$period.earliest$</earliest><latest>$period.latest$</latest><refresh>30s</refresh></search>
+      </table>
+    </panel>
+  </row>
+</form>

@@ -1,7 +1,24 @@
+.env
+drivers/*.jar
+data/raw/*
+data/ready/*
+data/rejected/*
+data/sent.json
+!data/**/.gitkeep
+splunk/seclog_app/local/
+splunk/seclog_app/metadata/local.meta
 .venv/
 __pycache__/
 .pytest_cache/
-.env
-data/raw/*
-data/ground_truth/*
-!data/**/.gitkeep
+data/last_*.txt
+# flows downloaded from NiFi contain the Splunk token; nifi/flow.json is the safe copy
+Security_Log_Pipeline*.json
+
+# personal notes
+docs/cv.md
+docs/demo.md
+
+# local publish helper
+publish_to_github.cmd
+scripts/publish_to_github.py
+tests/test_publish.py

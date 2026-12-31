@@ -1,0 +1,48 @@
+<dashboard version="1.1" theme="light">
+  <label>Attack investigation (2016)</label>
+  <description>Real attack logs from the BOTS v1 dataset, read by NiFi from files.</description>
+  <row>
+    <panel>
+      <title>Attack timeline (requests to the web server per minute, by address)</title>
+      <chart>
+        <search><query>index=security_logs dataset=bots source_type="stream-http" dest_ip="192.168.250.70" | timechart span=1m limit=5 count by src_ip</query><earliest>1470864600</earliest><latest>1470868200</latest></search>
+        <option name="charting.chart">column</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.axisTitleX.text">10 August 2016 (UTC)</option>
+        <option name="charting.axisTitleY.text">Requests</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Top attackers (Suricata warnings by source address)</title>
+      <chart>
+        <search><query>index=security_logs dataset=bots category=ids_alert message=* | top limit=10 showperc=f src_ip</query><earliest>1470787200</earliest><latest>1470873600</latest></search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.legend.placement">none</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Login attempts on the admin page, by address</title>
+      <table>
+        <search><query>index=security_logs dataset=bots category=web source_type="stream-http" action=POST url="*administrator/index.php*" | stats count as attempts min(_time) as first max(_time) as last by src_ip, user_agent | sort - attempts | convert ctime(first) ctime(last)</query><earliest>1470787200</earliest><latest>1470873600</latest></search>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Suricata warnings</title>
+      <table>
+        <search><query>index=security_logs dataset=bots category=ids_alert message=* | stats count by message, src_ip, dest_ip, asset_name | sort - count</query><earliest>1470787200</earliest><latest>1470873600</latest></search>
+        <option name="count">10</option>
+      </table>
+    </panel>
+    <panel>
+      <title>Most targeted pages</title>
+      <table>
+        <search><query>index=security_logs dataset=bots category=web source_type="stream-http" dest_ip="192.168.250.70" url=* | eval page=if(len(url)&gt;80, substr(url, 1, 80)."...", url) | stats count dc(src_ip) as addresses by page | sort - count</query><earliest>1470787200</earliest><latest>1470873600</latest></search>
+        <option name="count">10</option>
+      </table>
+    </panel>
+  </row>
+</dashboard>

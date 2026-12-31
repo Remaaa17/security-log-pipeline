@@ -1,33 +1,73 @@
-"""Start the database and dashboard, and make sample logs the first time.
-
-Safe to run again: it keeps your password, data and logs.
-"""
+"""First step: creates .env, downloads the database driver and checks this computer."""
+import ctypes
+import os
 import secrets
 import shutil
-import subprocess
-import sys
+import urllib.request
+import uuid
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[1]
+DRIVER_URL = "https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.7/postgresql-42.7.7.jar"
+DRIVER = ROOT / "drivers" / "postgresql.jar"
+NEEDED_DISK_GB = 30
 
 
-def main() -> None:
-    if not shutil.which("docker") or subprocess.run(["docker", "info"], capture_output=True).returncode:
-        sys.exit("Docker is not running. Start Docker Desktop and try again.")
+def write_env(example: Path, env: Path, ram_gb: float = 16) -> bool:
+    """Create env from example with new random secrets. Never touches an existing file."""
+    if env.exists():
+        return False
+    lines = []
+    for line in example.read_text(encoding="utf-8").splitlines():
+        key = line.split("=", 1)[0]
+        if line == f"{key}=" and key.endswith("_PASSWORD"):
+            line += "Aa1" + secrets.token_hex(12)
+        elif line == f"{key}=" and key.endswith("_TOKEN"):
+            line += str(uuid.uuid4())
+        lines.append(line)
+    if ram_gb < 15:
+        lines += ["", "# This computer has little memory, so Docker always uses the light setup.",
+                  "COMPOSE_PATH_SEPARATOR=,", "COMPOSE_FILE=docker-compose.yml,docker-compose.light.yml"]
+    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return True
 
-    env_file = ROOT / ".env"
-    if not env_file.exists():
-        env_file.write_text(f"POSTGRES_PASSWORD={secrets.token_hex(16)}\nPOSTGRES_PORT=5433\n")
-        print("Created .env with a new database password")
 
-    print("Starting the database and dashboard (the first time takes a few minutes)...")
-    if subprocess.run(["docker", "compose", "up", "-d", "--build", "--wait"], cwd=ROOT).returncode:
-        sys.exit("Docker could not start everything. The message above says why.")
+def memory_gb() -> float:
+    if os.name != "nt":
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    kilobytes = ctypes.c_ulonglong()
+    ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kilobytes))
+    return kilobytes.value / 2**20
 
-    if not any((ROOT / "data" / "raw").glob("*.jsonl")):
-        subprocess.run([sys.executable, "-m", "pipeline", "generate"], cwd=ROOT, check=True)
 
-    print("\nReady. Next: python -m pipeline run")
+def check_space(free_gb: float, ram_gb: float) -> list[str]:
+    problems = []
+    if free_gb < NEEDED_DISK_GB:
+        problems.append(f"Low disk space: {free_gb:.0f} GB free, about {NEEDED_DISK_GB} GB is recommended.")
+    if ram_gb < 7:
+        problems.append(f"Low memory: {ram_gb:.0f} GB. The full system needs at least 8 GB.")
+    elif ram_gb < 15:
+        problems.append(f"Memory is {ram_gb:.0f} GB: the light setup is used.")
+    return problems
+
+
+def main():
+    ram = memory_gb()
+    created = write_env(ROOT / ".env.example", ROOT / ".env", ram)
+    print("Created .env with new passwords." if created else ".env already exists, not changed.")
+    for folder in (DRIVER.parent, ROOT / "data" / "ready", ROOT / "data" / "rejected"):
+        folder.mkdir(parents=True, exist_ok=True)
+    if not DRIVER.exists():
+        print("Downloading the PostgreSQL driver for NiFi...")
+        partial = DRIVER.with_suffix(".part")
+        urllib.request.urlretrieve(DRIVER_URL, partial)
+        partial.replace(DRIVER)
+    free = shutil.disk_usage(ROOT).free / 2**30
+    print(f"This computer: {ram:.0f} GB memory, {free:.0f} GB free on this disk.")
+    for problem in check_space(free, ram):
+        print("  !", problem)
+    if not shutil.which("docker"):
+        print("  ! Docker was not found. Install Docker Desktop and start it.")
 
 
 if __name__ == "__main__":
